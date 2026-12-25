@@ -54,6 +54,11 @@
     position:absolute; right:.25rem; top:50%; transform:translateY(-50%);
     background:none; border:none; font-size:1.1rem; padding:.3rem .45rem; opacity:.85;
   }
+  .eye{-webkit-touch-callout:none; user-select:none; -webkit-user-select:none; touch-action:manipulation}
+  #viewTxt{
+    background:var(--bg); border:1px solid var(--line); border-radius:.6rem; padding:.7rem;
+    white-space:pre-wrap; overflow-wrap:anywhere; max-height:50vh; overflow:auto; user-select:text; -webkit-user-select:text;
+  }
   .del{background:none; border:1px solid var(--line); border-radius:.6rem; padding:.55rem .65rem; color:var(--err)}
   .del:hover{border-color:var(--err)}
   .add{
@@ -115,6 +120,15 @@
 
 <div id="toast"></div>
 
+<dialog id="viewDlg">
+  <h2 id="viewTitle">Testo completo</h2>
+  <div id="viewTxt"></div>
+  <div class="dlg-actions">
+    <button id="viewClose">Chiudi</button>
+    <button id="viewCopy" class="primary">📋 Copia</button>
+  </div>
+</dialog>
+
 <dialog id="cfgDlg">
   <h2>Sync con GitHub</h2>
   <p class="hint">I dati vengono salvati in <code>data.json</code> nel repo. Il token resta solo su questo dispositivo.</p>
@@ -130,7 +144,7 @@
 </dialog>
 
 <script>
-const BUILD = 2;
+const BUILD = 3;
 const TABS = ['mamma','micio','comune'];
 const FILE = 'data.json';
 const LS = {data:'mm_data', dirty:'mm_dirty', token:'mm_token', repo:'mm_repo', tab:'mm_tab'};
@@ -194,7 +208,18 @@ function rowEl(r){
       eye.title = show ? 'Nascondi' : 'Mostra';
     };
     inp.oninput = () => { r[field]=inp.value; persist(); };
-    eye.onclick = () => { revealed.has(key) ? revealed.delete(key) : revealed.add(key); paint(); };
+    let pressT = null, longFired = false;
+    const cancel = () => { clearTimeout(pressT); pressT = null; };
+    eye.addEventListener('pointerdown', () => {
+      longFired = false; cancel();
+      pressT = setTimeout(() => { longFired = true; if(navigator.vibrate) navigator.vibrate(30); openView(r[field], field==='b' ? 'Campo 2' : 'Campo 3'); }, 450);
+    });
+    ['pointerup','pointerleave','pointercancel'].forEach(ev => eye.addEventListener(ev, cancel));
+    eye.addEventListener('contextmenu', e => e.preventDefault());
+    eye.onclick = () => {
+      if(longFired){ longFired = false; return; }
+      revealed.has(key) ? revealed.delete(key) : revealed.add(key); paint();
+    };
     paint();
     wrap.append(inp, eye);
     return wrap;
@@ -278,6 +303,25 @@ async function sync(){
     else { state = remote; localStorage.setItem(LS.data, JSON.stringify(state)); render(); setStatus('sincronizzato','ok'); }
   }catch(e){ setStatus('errore sync: '+e.message,'err'); }
 }
+
+/* ---------- Visualizzazione completa + copia ---------- */
+const viewDlg = $('#viewDlg');
+function openView(text, label){
+  $('#viewTitle').textContent = label + ' — testo completo';
+  $('#viewTxt').textContent = text || '(vuoto)';
+  viewDlg.dataset.text = text;
+  viewDlg.showModal();
+}
+$('#viewClose').onclick = () => viewDlg.close();
+$('#viewCopy').onclick = async () => {
+  const t = viewDlg.dataset.text || '';
+  try{ await navigator.clipboard.writeText(t); }
+  catch{
+    const ta = document.createElement('textarea'); ta.value = t; document.body.append(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  toast('Copiato ✓');
+};
 
 /* ---------- Impostazioni ---------- */
 const dlg = $('#cfgDlg');
