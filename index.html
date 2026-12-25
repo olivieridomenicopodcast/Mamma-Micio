@@ -37,14 +37,18 @@
   nav button.on{background:var(--acc); color:#2a1030; border-color:var(--acc)}
 
   main{flex:1; padding:.6rem 1rem 5rem; max-width:760px; width:100%; margin:0 auto}
-  .row{display:flex; gap:.5rem; align-items:center; margin-bottom:.55rem}
+  .row{display:grid; grid-template-columns:1fr 1fr 1fr auto; gap:.5rem; align-items:center; margin-bottom:.55rem}
+  @media (max-width:560px){
+    .row{grid-template-columns:1fr 1fr auto}
+    .row > .a{grid-column:1 / -1}
+  }
   .row input{
-    flex:1; min-width:0; padding:.65rem .7rem; border-radius:.6rem;
+    min-width:0; width:100%; padding:.65rem .7rem; border-radius:.6rem;
     border:1px solid var(--line); background:var(--panel); color:var(--ink); font:inherit;
   }
   .row input:focus{outline:2px solid var(--acc2); border-color:transparent}
   .row input[readonly]{letter-spacing:.12em; color:var(--mute); cursor:default}
-  .secret{flex:1; display:flex; min-width:0; position:relative}
+  .secret{display:flex; min-width:0; position:relative}
   .secret input{width:100%; padding-right:2.6rem}
   .eye{
     position:absolute; right:.25rem; top:50%; transform:translateY(-50%);
@@ -126,7 +130,7 @@
 </dialog>
 
 <script>
-const BUILD = 1;
+const BUILD = 2;
 const TABS = ['mamma','micio','comune'];
 const FILE = 'data.json';
 const LS = {data:'mm_data', dirty:'mm_dirty', token:'mm_token', repo:'mm_repo', tab:'mm_tab'};
@@ -163,8 +167,8 @@ function render(){
   rows.forEach(r => box.append(rowEl(r)));
   const add = document.createElement('button'); add.className='add'; add.textContent='＋ Aggiungi';
   add.onclick = () => {
-    const r = {id:uid(), a:'', b:''};
-    state[tab].push(r); revealed.add(r.id); persist(); render();
+    const r = {id:uid(), a:'', b:'', c:''};
+    state[tab].push(r); revealed.add(r.id+'b'); revealed.add(r.id+'c'); persist(); render();
     box.querySelector(`[data-id="${r.id}"] .a`)?.focus();
   };
   box.append(add);
@@ -172,31 +176,36 @@ function render(){
 
 function rowEl(r){
   const row = document.createElement('div'); row.className='row'; row.dataset.id=r.id;
+  if(r.c===undefined) r.c='';
   const a = document.createElement('input'); a.className='a'; a.value=r.a; a.placeholder='Nome';
   a.autocomplete='off'; a.oninput = () => { r.a=a.value; persist(); };
 
-  const wrap = document.createElement('div'); wrap.className='secret';
-  const b = document.createElement('input'); b.className='b'; b.autocomplete='off'; b.spellcheck=false;
-  const eye = document.createElement('button'); eye.className='eye'; eye.type='button';
-  const paint = () => {
-    const show = revealed.has(r.id);
-    b.readOnly = !show;
-    b.value = show ? r.b : '*'.repeat(r.b.length);
-    b.placeholder = show ? 'Valore' : '';
-    eye.textContent = show ? '🙈' : '👁️';
-    eye.title = show ? 'Nascondi' : 'Mostra';
+  const secret = (field, cls, ph) => {
+    const key = r.id + field;
+    const wrap = document.createElement('div'); wrap.className='secret';
+    const inp = document.createElement('input'); inp.className=cls; inp.autocomplete='off'; inp.spellcheck=false;
+    const eye = document.createElement('button'); eye.className='eye'; eye.type='button';
+    const paint = () => {
+      const show = revealed.has(key);
+      inp.readOnly = !show;
+      inp.value = show ? r[field] : '*'.repeat(r[field].length);
+      inp.placeholder = show ? ph : '';
+      eye.textContent = show ? '🙈' : '👁️';
+      eye.title = show ? 'Nascondi' : 'Mostra';
+    };
+    inp.oninput = () => { r[field]=inp.value; persist(); };
+    eye.onclick = () => { revealed.has(key) ? revealed.delete(key) : revealed.add(key); paint(); };
+    paint();
+    wrap.append(inp, eye);
+    return wrap;
   };
-  b.oninput = () => { r.b=b.value; persist(); };
-  eye.onclick = () => { revealed.has(r.id) ? revealed.delete(r.id) : revealed.add(r.id); paint(); };
-  paint();
-  wrap.append(b, eye);
 
   const del = document.createElement('button'); del.className='del'; del.textContent='🗑️'; del.title='Elimina';
   del.onclick = () => {
     if(!confirm('Eliminare questa voce?')) return;
-    state[tab] = state[tab].filter(x => x.id!==r.id); revealed.delete(r.id); persist(); render();
+    state[tab] = state[tab].filter(x => x.id!==r.id); persist(); render();
   };
-  row.append(a, wrap, del);
+  row.append(a, secret('b','b','Campo 2'), secret('c','c','Campo 3'), del);
   return row;
 }
 
