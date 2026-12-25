@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b2540">
+<title>Mamma &amp; Micio</title>
+<style>
+  :root{
+    --bg:#1c1830; --panel:#2b2540; --panel2:#352e4f; --ink:#f1ecff; --mute:#a99fc9;
+    --acc:#ff9ec7; --acc2:#8fd3ff; --ok:#7be0a4; --err:#ff7a8a; --line:#463e66;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex; flex-direction:column; min-height:100dvh;
+  }
+  header{
+    display:flex; align-items:center; gap:.6rem; padding:.8rem 1rem .4rem;
+    padding-top:calc(.8rem + env(safe-area-inset-top));
+  }
+  header h1{font-size:1.15rem; margin:0; flex:1}
+  .sync{font-size:.8rem; color:var(--mute); display:flex; align-items:center; gap:.4rem}
+  .dot{width:.6rem; height:.6rem; border-radius:50%; background:var(--mute)}
+  .dot.ok{background:var(--ok)} .dot.busy{background:var(--acc2)} .dot.err{background:var(--err)}
+  button{font:inherit; color:inherit; cursor:pointer}
+  .icon-btn{background:none; border:1px solid var(--line); border-radius:.6rem; padding:.35rem .6rem}
+  .icon-btn:hover{border-color:var(--acc)}
+
+  nav{display:flex; gap:.4rem; padding:.4rem 1rem}
+  nav button{
+    flex:1; padding:.7rem .4rem; border-radius:.8rem; border:1px solid var(--line);
+    background:var(--panel); font-weight:600;
+  }
+  nav button.on{background:var(--acc); color:#2a1030; border-color:var(--acc)}
+
+  main{flex:1; padding:.6rem 1rem 5rem; max-width:760px; width:100%; margin:0 auto}
+  .row{display:flex; gap:.5rem; align-items:center; margin-bottom:.55rem}
+  .row input{
+    flex:1; min-width:0; padding:.65rem .7rem; border-radius:.6rem;
+    border:1px solid var(--line); background:var(--panel); color:var(--ink); font:inherit;
+  }
+  .row input:focus{outline:2px solid var(--acc2); border-color:transparent}
+  .row input[readonly]{letter-spacing:.12em; color:var(--mute); cursor:default}
+  .secret{flex:1; display:flex; min-width:0; position:relative}
+  .secret input{width:100%; padding-right:2.6rem}
+  .eye{
+    position:absolute; right:.25rem; top:50%; transform:translateY(-50%);
+    background:none; border:none; font-size:1.1rem; padding:.3rem .45rem; opacity:.85;
+  }
+  .del{background:none; border:1px solid var(--line); border-radius:.6rem; padding:.55rem .65rem; color:var(--err)}
+  .del:hover{border-color:var(--err)}
+  .add{
+    width:100%; margin-top:.3rem; padding:.75rem; border-radius:.8rem;
+    border:1px dashed var(--acc2); background:none; color:var(--acc2); font-weight:600;
+  }
+  .empty{color:var(--mute); text-align:center; padding:1.5rem 0}
+  .hint{font-size:.75rem; color:var(--mute); margin:0 0 .5rem}
+
+  footer{
+    position:fixed; left:0; bottom:0; padding:.5rem .8rem;
+    padding-bottom:calc(.5rem + env(safe-area-inset-bottom));
+    display:flex; align-items:center; gap:.5rem; font-size:.75rem; color:var(--mute);
+  }
+  footer button{border:1px solid var(--line); background:var(--panel); border-radius:.5rem; padding:.2rem .5rem; font-size:.75rem}
+
+  dialog{
+    background:var(--panel); color:var(--ink); border:1px solid var(--line);
+    border-radius:1rem; max-width:min(92vw,420px); width:100%; padding:1.2rem;
+  }
+  dialog::backdrop{background:#000a}
+  dialog h2{margin:0 0 .6rem; font-size:1.05rem}
+  dialog label{display:block; font-size:.8rem; color:var(--mute); margin:.6rem 0 .2rem}
+  dialog input{
+    width:100%; padding:.6rem; border-radius:.5rem; border:1px solid var(--line);
+    background:var(--bg); color:var(--ink); font:inherit;
+  }
+  .dlg-actions{display:flex; gap:.5rem; margin-top:1rem; justify-content:flex-end}
+  .dlg-actions button{padding:.5rem .9rem; border-radius:.6rem; border:1px solid var(--line); background:var(--panel2)}
+  .dlg-actions .primary{background:var(--acc); color:#2a1030; border-color:var(--acc); font-weight:600}
+  #toast{
+    position:fixed; left:50%; bottom:3.2rem; transform:translateX(-50%);
+    background:var(--panel2); border:1px solid var(--line); padding:.5rem .9rem;
+    border-radius:.7rem; font-size:.85rem; opacity:0; pointer-events:none; transition:opacity .2s;
+  }
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🐱 Mamma &amp; Micio</h1>
+  <div class="sync"><span class="dot" id="dot"></span><span id="syncTxt">locale</span></div>
+  <button class="icon-btn" id="cfgBtn" title="Sync GitHub">⚙️</button>
+</header>
+
+<nav id="tabs">
+  <button data-tab="mamma">Mamma</button>
+  <button data-tab="micio">Micio</button>
+  <button data-tab="comune">In Comune</button>
+</nav>
+
+<main id="list"></main>
+
+<footer>
+  <span>build <b id="buildNum"></b></span>
+  <button id="updBtn">🔄 Aggiorna</button>
+</footer>
+
+<div id="toast"></div>
+
+<dialog id="cfgDlg">
+  <h2>Sync con GitHub</h2>
+  <p class="hint">I dati vengono salvati in <code>data.json</code> nel repo. Il token resta solo su questo dispositivo.</p>
+  <label>Repository (utente/repo)</label>
+  <input id="cfgRepo" autocomplete="off" placeholder="olivieridomenicopodcast/Mamma-Micio">
+  <label>Token GitHub (Contents: read &amp; write)</label>
+  <input id="cfgToken" type="password" autocomplete="off" placeholder="github_pat_…">
+  <div class="dlg-actions">
+    <button id="cfgClear">Scollega</button>
+    <button id="cfgCancel">Chiudi</button>
+    <button id="cfgSave" class="primary">Salva e sincronizza</button>
+  </div>
+</dialog>
+
+<script>
+const BUILD = 1;
+const TABS = ['mamma','micio','comune'];
+const FILE = 'data.json';
+const LS = {data:'mm_data', dirty:'mm_dirty', token:'mm_token', repo:'mm_repo', tab:'mm_tab'};
+
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
+
+let state = load();
+let tab = localStorage.getItem(LS.tab) || 'mamma';
+const revealed = new Set();   // id righe con testo visibile
+let sha = null, pushTimer = null, busy = false;
+
+function emptyData(){ return {mamma:[], micio:[], comune:[]}; }
+function load(){
+  try { return Object.assign(emptyData(), JSON.parse(localStorage.getItem(LS.data))||{}); }
+  catch { return emptyData(); }
+}
+function persist(){
+  localStorage.setItem(LS.data, JSON.stringify(state));
+  localStorage.setItem(LS.dirty, '1');
+  setStatus('modifiche locali…','busy');
+  schedulePush();
+}
+
+/* ---------- UI ---------- */
+function render(){
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab===tab));
+  const box = $('#list'); box.innerHTML = '';
+  const rows = state[tab];
+  if(!rows.length){
+    const e = document.createElement('div'); e.className='empty'; e.textContent='Nessuna voce. Aggiungine una!';
+    box.append(e);
+  }
+  rows.forEach(r => box.append(rowEl(r)));
+  const add = document.createElement('button'); add.className='add'; add.textContent='＋ Aggiungi';
+  add.onclick = () => {
+    const r = {id:uid(), a:'', b:''};
+    state[tab].push(r); revealed.add(r.id); persist(); render();
+    box.querySelector(`[data-id="${r.id}"] .a`)?.focus();
+  };
+  box.append(add);
+}
+
+function rowEl(r){
+  const row = document.createElement('div'); row.className='row'; row.dataset.id=r.id;
+  const a = document.createElement('input'); a.className='a'; a.value=r.a; a.placeholder='Nome';
+  a.autocomplete='off'; a.oninput = () => { r.a=a.value; persist(); };
+
+  const wrap = document.createElement('div'); wrap.className='secret';
+  const b = document.createElement('input'); b.className='b'; b.autocomplete='off'; b.spellcheck=false;
+  const eye = document.createElement('button'); eye.className='eye'; eye.type='button';
+  const paint = () => {
+    const show = revealed.has(r.id);
+    b.readOnly = !show;
+    b.value = show ? r.b : '*'.repeat(r.b.length);
+    b.placeholder = show ? 'Valore' : '';
+    eye.textContent = show ? '🙈' : '👁️';
+    eye.title = show ? 'Nascondi' : 'Mostra';
+  };
+  b.oninput = () => { r.b=b.value; persist(); };
+  eye.onclick = () => { revealed.has(r.id) ? revealed.delete(r.id) : revealed.add(r.id); paint(); };
+  paint();
+  wrap.append(b, eye);
+
+  const del = document.createElement('button'); del.className='del'; del.textContent='🗑️'; del.title='Elimina';
+  del.onclick = () => {
+    if(!confirm('Eliminare questa voce?')) return;
+    state[tab] = state[tab].filter(x => x.id!==r.id); revealed.delete(r.id); persist(); render();
+  };
+  row.append(a, wrap, del);
+  return row;
+}
+
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  tab = b.dataset.tab; localStorage.setItem(LS.tab, tab); render();
+});
+
+function setStatus(txt, cls){
+  $('#syncTxt').textContent = txt; $('#dot').className = 'dot ' + (cls||'');
+}
+let toastT;
+function toast(msg){
+  const t=$('#toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+/* ---------- Sync GitHub (Contents API) ---------- */
+const cfg = () => ({token: localStorage.getItem(LS.token)||'', repo: localStorage.getItem(LS.repo)||'olivieridomenicopodcast/Mamma-Micio'});
+const b64e = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')), c=>c.charCodeAt(0)));
+
+async function gh(method, body){
+  const {token, repo} = cfg();
+  const r = await fetch(`https://api.github.com/repos/${repo}/contents/${FILE}`, {
+    method,
+    headers:{Authorization:`Bearer ${token}`, Accept:'application/vnd.github+json', 'Content-Type':'application/json'},
+    body: body ? JSON.stringify(body) : undefined,
+    cache:'no-store'
+  });
+  return r;
+}
+
+async function pull(){
+  const r = await gh('GET');
+  if(r.status===404){ sha=null; return 'missing'; }
+  if(!r.ok) throw new Error('GitHub '+r.status);
+  const j = await r.json(); sha = j.sha;
+  const remote = Object.assign(emptyData(), JSON.parse(b64d(j.content)));
+  return remote;
+}
+
+async function push(){
+  if(!cfg().token) return;
+  if(busy) { schedulePush(); return; }
+  busy = true; setStatus('sincronizzo…','busy');
+  try{
+    for(let i=0;i<2;i++){
+      const r = await gh('PUT', {
+        message:`Aggiornamento dati (build ${BUILD})`,
+        content:b64e(JSON.stringify(state,null,2)),
+        ...(sha?{sha}:{})
+      });
+      if(r.ok){ sha=(await r.json()).content.sha; localStorage.removeItem(LS.dirty); setStatus('sincronizzato','ok'); return; }
+      if(r.status===409 || r.status===422){ const x = await gh('GET'); if(x.ok) sha=(await x.json()).sha; else sha=null; continue; }
+      throw new Error('GitHub '+r.status);
+    }
+    throw new Error('conflitto');
+  }catch(e){ setStatus('errore sync: '+e.message,'err'); }
+  finally{ busy=false; }
+}
+function schedulePush(){ clearTimeout(pushTimer); if(cfg().token) pushTimer=setTimeout(push,1200); }
+
+async function sync(){
+  if(!cfg().token){ setStatus('locale (nessun token)',''); return; }
+  setStatus('sincronizzo…','busy');
+  try{
+    const remote = await pull();
+    if(localStorage.getItem(LS.dirty)){ await push(); }
+    else if(remote==='missing'){ await push(); }
+    else { state = remote; localStorage.setItem(LS.data, JSON.stringify(state)); render(); setStatus('sincronizzato','ok'); }
+  }catch(e){ setStatus('errore sync: '+e.message,'err'); }
+}
+
+/* ---------- Impostazioni ---------- */
+const dlg = $('#cfgDlg');
+$('#cfgBtn').onclick = () => { $('#cfgRepo').value=cfg().repo; $('#cfgToken').value=cfg().token; dlg.showModal(); };
+$('#cfgCancel').onclick = () => dlg.close();
+$('#cfgSave').onclick = () => {
+  localStorage.setItem(LS.repo, $('#cfgRepo').value.trim());
+  localStorage.setItem(LS.token, $('#cfgToken').value.trim());
+  dlg.close(); sync();
+};
+$('#cfgClear').onclick = () => { localStorage.removeItem(LS.token); dlg.close(); setStatus('locale (scollegato)',''); };
+
+/* ---------- Build + aggiornamento ---------- */
+$('#buildNum').textContent = BUILD;
+$('#updBtn').onclick = async () => {
+  toast('Controllo aggiornamenti…');
+  try{
+    const r = await fetch(location.pathname + '?v=' + Date.now(), {cache:'no-store'});
+    const m = (await r.text()).match(/const BUILD = (\d+)/);
+    const remote = m ? +m[1] : BUILD;
+    if(remote > BUILD){
+      if('caches' in window) (await caches.keys()).forEach(k=>caches.delete(k));
+      toast('Aggiorno alla build '+remote+'…');
+      setTimeout(()=>location.replace(location.pathname + '?v=' + Date.now()), 600);
+    } else toast('Già alla build più recente ✓');
+  }catch{ toast('Impossibile controllare (offline?)'); }
+};
+
+window.addEventListener('online', sync);
+render(); sync();
+</script>
+</body>
+</html>
